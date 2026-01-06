@@ -1,0 +1,134 @@
+@{
+    ViewData["Title"] = "Login";
+    Layout = null; // Standalone page, or use _Layout if desired. For rigid login, standalone is often cleaner or use a MinimalLayout.
+                   // I'll use a minimal structure here to ensure full control, or reuse _Layout if it's generic enough.
+                   // Let's use a self-contained structure for the Login page to ensure no navbar leaks.
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - AdornersERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        border: "hsl(var(--border))",
+                        input: "hsl(var(--input))",
+                        ring: "hsl(var(--ring))",
+                        background: "hsl(var(--background))",
+                        foreground: "hsl(var(--foreground))",
+                        primary: { DEFAULT: "hsl(var(--primary))", foreground: "hsl(var(--primary-foreground))" },
+                        secondary: { DEFAULT: "hsl(var(--secondary))", foreground: "hsl(var(--secondary-foreground))" },
+                        destructive: { DEFAULT: "hsl(var(--destructive))", foreground: "hsl(var(--destructive-foreground))" },
+                        muted: { DEFAULT: "hsl(var(--muted))", foreground: "hsl(var(--muted-foreground))" },
+                        accent: { DEFAULT: "hsl(var(--accent))", foreground: "hsl(var(--accent-foreground))" },
+                        popover: { DEFAULT: "hsl(var(--popover))", foreground: "hsl(var(--popover-foreground))" },
+                        card: { DEFAULT: "hsl(var(--card))", foreground: "hsl(var(--card-foreground))" },
+                    },
+                    borderRadius: {
+                        lg: "var(--radius)",
+                        md: "calc(var(--radius) - 2px)",
+                        sm: "calc(var(--radius) - 4px)",
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body class="bg-background flex items-center justify-center min-h-screen">
+    
+    <div class="w-full max-w-md p-8 space-y-6 bg-card rounded-xl shadow-lg border border-border">
+        <div class="space-y-2 text-center">
+            <h1 class="text-3xl font-bold tracking-tighter">Welcome Back</h1>
+            <p class="text-muted-foreground">Enter your credentials to access your account</p>
+        </div>
+
+        <form id="loginForm" class="space-y-4">
+            <div class="space-y-2">
+                <label for="email" class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Email</label>
+                <input id="email" type="email" placeholder="m@example.com" required
+                       class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
+            </div>
+            <div class="space-y-2">
+                <label for="password" class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Password</label>
+                <input id="password" type="password" required
+                       class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
+            </div>
+            
+            <div id="errorMessage" class="hidden text-sm text-destructive font-medium text-center"></div>
+
+            <button type="submit" 
+                    class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full">
+                Sign In
+            </button>
+        </form>
+        
+        <div class="text-center">
+            <button id="seedBtn" class="text-xs text-muted-foreground hover:underline">Seed Default Admin (Dev Only)</button>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('seedBtn').addEventListener('click', async () => {
+             const btn = document.getElementById('seedBtn');
+             btn.textContent = "Seeding...";
+             try {
+                 await fetch('/api/auth/seed', { method: 'POST' });
+                 alert('Admin seeded! User: admin, Pass: admin123');
+                 document.getElementById('email').value = 'admin@adorners.com';
+                 document.getElementById('password').value = 'admin123';
+             } catch(e) { alert('Error seeding'); }
+             btn.textContent = "Seed Default Admin (Dev Only)";
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const errorDiv = document.getElementById('errorMessage');
+            const btn = e.target.querySelector('button');
+
+            // Reset UI
+            errorDiv.classList.add('hidden');
+            errorDiv.textContent = '';
+            btn.disabled = true;
+            btn.textContent = 'Signing in...';
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Store token if needed for Authorization header usage (API calls)
+                    localStorage.setItem('authToken', data.token);
+                    localStorage.setItem('userRole', data.role);
+                    
+                    // Since we also set a cookie in the controller, we can just redirect.
+                    window.location.href = '/Home/Index'; 
+                } else {
+                    const error = await response.json();
+                    errorDiv.textContent = error.message || 'Login failed';
+                    errorDiv.classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error(err);
+                errorDiv.textContent = 'An error occurred. Please try again.';
+                errorDiv.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Sign In';
+            }
+        });
+    </script>
+</body>
+</html>
